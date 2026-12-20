@@ -15,7 +15,7 @@ import torch.nn.functional as F
 
 from dataset import ProbavDataset
 from models.adat import ADAT
-from models.baselines import EDSR, SRCNN
+from models.baselines import EDSR, EDSRDual, SRCNN
 from models.multi_image import AgenticMultiFrameTransformer
 
 
@@ -172,6 +172,16 @@ def build_model(args, device: torch.device) -> Tuple[object, int, int, dict]:
         ).to(device)
         num_blocks = edsr_blocks
         default_weights = "weights/edsr_final.pth"
+    elif args.model == "edsr2":
+        edsr_blocks = args.num_blocks if args.num_blocks is not None else cfg.get("num_blocks", 16)
+        model = EDSRDual(
+            out_channels=1,
+            num_features=embed_dim,
+            num_blocks=edsr_blocks,
+            scale=scale,
+        ).to(device)
+        num_blocks = edsr_blocks
+        default_weights = "weights/edsr2_final.pth"
     elif args.model == "adat":
         model = ADAT(
             in_channels=1,
@@ -232,7 +242,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Unified PROBA-V evaluator: official cPSNR, plain masked PSNR, and windowed masked SSIM."
     )
-    parser.add_argument("--model", type=str, required=True, choices=["bicubic", "srcnn", "edsr", "adat", "amst"])
+    parser.add_argument("--model", type=str, required=True, choices=["bicubic", "srcnn", "edsr", "edsr2", "adat", "amst"])
     parser.add_argument("--root_dir", type=str, default="data/probav")
     parser.add_argument("--split", type=str, default="train", help="Folder containing HR ground truth")
     parser.add_argument("--band", type=str, default="RED", choices=["RED", "NIR"])
@@ -291,7 +301,7 @@ def main():
         with torch.no_grad():
             if args.model in ("srcnn", "edsr"):
                 _ = model(sample["lr1"].unsqueeze(0).to(device))
-            elif args.model == "adat":
+            elif args.model in ("adat", "edsr2"):
                 _ = model(sample["lr1"].unsqueeze(0).to(device), sample["lr2"].unsqueeze(0).to(device))
             else:
                 _ = model(sample["lr_seq"].unsqueeze(0).to(device))
@@ -329,7 +339,7 @@ def main():
             elif args.model in ("srcnn", "edsr"):
                 lr1 = item["lr1"].unsqueeze(0).to(device)
                 sr = model(lr1)
-            elif args.model == "adat":
+            elif args.model in ("adat", "edsr2"):
                 lr1 = item["lr1"].unsqueeze(0).to(device)
                 lr2 = item["lr2"].unsqueeze(0).to(device)
                 sr = model(lr1, lr2)

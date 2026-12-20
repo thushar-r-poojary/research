@@ -21,7 +21,7 @@ from torch.utils.data import DataLoader
 
 from dataset import ProbavDataset
 from models.adat import ADAT
-from models.baselines import EDSR, SRCNN
+from models.baselines import EDSR, EDSRDual, SRCNN
 from models.multi_image import AgenticMultiFrameTransformer
 
 
@@ -86,6 +86,8 @@ def build_model(model_name: str, scale: int, embed_dim: int, num_blocks: int, nu
         return SRCNN(in_channels=1, out_channels=1, scale=scale)
     if model_name == "edsr":
         return EDSR(in_channels=1, out_channels=1, num_features=embed_dim, num_blocks=num_blocks, scale=scale)
+    if model_name == "edsr2":
+        return EDSRDual(out_channels=1, num_features=embed_dim, num_blocks=num_blocks, scale=scale)
     if model_name == "adat":
         return ADAT(
             in_channels=1,
@@ -121,7 +123,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Seeded, resumable PROBA-V training script (works on Kaggle, Colab, and local GPU/CPU)."
     )
-    parser.add_argument("--model", type=str, required=True, choices=["srcnn", "edsr", "adat", "amst"])
+    parser.add_argument("--model", type=str, required=True, choices=["srcnn", "edsr", "edsr2", "adat", "amst"])
     parser.add_argument("--root_dir", type=str, default="data/probav", help="Root PROBA-V directory")
     parser.add_argument("--split", type=str, default="train", help="Folder containing HR ground truth")
     parser.add_argument("--band", type=str, default="RED", choices=["RED", "NIR"])
@@ -155,7 +157,7 @@ def main():
     args = parser.parse_args()
 
     if args.num_blocks is None:
-        args.num_blocks = {"adat": 8, "amst": 4, "edsr": 16, "srcnn": 0}[args.model]
+        args.num_blocks = {"adat": 8, "amst": 4, "edsr": 16, "edsr2": 16, "srcnn": 0}[args.model]
 
     device = torch.device("cuda" if (args.device == "auto" and torch.cuda.is_available()) else ("cpu" if args.device == "auto" else args.device))
     set_seed(args.seed)
@@ -248,7 +250,7 @@ def main():
         "scale": args.scale,
         "embed_dim": args.embed_dim,
         "num_encoder_blocks": args.num_blocks if args.model == "adat" else None,
-        "num_blocks": args.num_blocks if args.model in ("amst", "edsr") else None,
+        "num_blocks": args.num_blocks if args.model in ("amst", "edsr", "edsr2") else None,
         "num_frames": args.num_frames if args.model == "amst" else None,
         "band": args.band,
         "seed": args.seed,
@@ -288,7 +290,7 @@ def main():
                 if args.model in ("srcnn", "edsr"):
                     lr1 = batch["lr1"].to(device)
                     out = model(lr1)
-                elif args.model == "adat":
+                elif args.model in ("adat", "edsr2"):
                     lr1 = batch["lr1"].to(device)
                     lr2 = batch["lr2"].to(device)
                     out = model(lr1, lr2)

@@ -89,3 +89,35 @@ class EDSR(nn.Module):
         res = self.tail(self.up(feat))
         base = F.interpolate(lr1, scale_factor=self.scale, mode="bicubic", align_corners=False)
         return res + base
+
+
+class EDSRDual(EDSR):
+    """
+    2-frame EDSR baseline for isolating the gain of TCAF fusion over simple input concatenation.
+    Concatenates (lr1, lr2) along channels at the input and keeps the global bicubic skip on lr1.
+    """
+
+    def __init__(
+        self,
+        out_channels: int = 1,
+        num_features: int = 64,
+        num_blocks: int = 16,
+        scale: int = 3,
+        res_scale: float = 0.1,
+    ):
+        super().__init__(
+            in_channels=2,
+            out_channels=out_channels,
+            num_features=num_features,
+            num_blocks=num_blocks,
+            scale=scale,
+            res_scale=res_scale,
+        )
+
+    def forward(self, lr1: torch.Tensor, lr2: torch.Tensor) -> torch.Tensor:
+        x = torch.cat([lr1, lr2], dim=1)
+        feat = self.head(x)
+        feat = feat + self.body_tail(self.body(feat))
+        res = self.tail(self.up(feat))
+        base = F.interpolate(lr1, scale_factor=self.scale, mode="bicubic", align_corners=False)
+        return res + base
