@@ -15,6 +15,7 @@ import torch.nn.functional as F
 
 from dataset import ProbavDataset
 from models.adat import ADAT
+from models.baselines import EDSR, SRCNN
 from models.multi_image import AgenticMultiFrameTransformer
 
 
@@ -157,7 +158,21 @@ def build_model(args, device: torch.device) -> Tuple[object, int, int, dict]:
     else:
         num_blocks = cfg.get("num_blocks") or 4
 
-    if args.model == "adat":
+    if args.model == "srcnn":
+        model = SRCNN(in_channels=1, out_channels=1, scale=scale).to(device)
+        default_weights = "weights/srcnn_final.pth"
+    elif args.model == "edsr":
+        edsr_blocks = args.num_blocks if args.num_blocks is not None else cfg.get("num_blocks", 16)
+        model = EDSR(
+            in_channels=1,
+            out_channels=1,
+            num_features=embed_dim,
+            num_blocks=edsr_blocks,
+            scale=scale,
+        ).to(device)
+        num_blocks = edsr_blocks
+        default_weights = "weights/edsr_final.pth"
+    elif args.model == "adat":
         model = ADAT(
             in_channels=1,
             out_channels=1,
@@ -217,7 +232,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Unified PROBA-V evaluator: official cPSNR, plain masked PSNR, and windowed masked SSIM."
     )
-    parser.add_argument("--model", type=str, required=True, choices=["bicubic", "adat", "amst"])
+    parser.add_argument("--model", type=str, required=True, choices=["bicubic", "srcnn", "edsr", "adat", "amst"])
     parser.add_argument("--root_dir", type=str, default="data/probav")
     parser.add_argument("--split", type=str, default="train", help="Folder containing HR ground truth")
     parser.add_argument("--band", type=str, default="RED", choices=["RED", "NIR"])
@@ -225,6 +240,7 @@ def main():
     parser.add_argument("--subset", type=str, default="val", choices=["train", "val", "cal"])
     parser.add_argument("--config", type=str, default="weights/config.json")
     parser.add_argument("--weights", type=str, default=None)
+    parser.add_argument("--tag", type=str, default=None, help="Optional filename suffix tag (e.g. seed42)")
     parser.add_argument("--scale", type=int, default=3)
     parser.add_argument("--embed_dim", type=int, default=None)
     parser.add_argument("--num_blocks", type=int, default=None)
@@ -273,7 +289,9 @@ def main():
     if model is not None:
         sample = ds[0]
         with torch.no_grad():
-            if args.model == "adat":
+            if args.model in ("srcnn", "edsr"):
+                _ = model(sample["lr1"].unsqueeze(0).to(device))
+            elif args.model == "adat":
                 _ = model(sample["lr1"].unsqueeze(0).to(device), sample["lr2"].unsqueeze(0).to(device))
             else:
                 _ = model(sample["lr_seq"].unsqueeze(0).to(device))
@@ -308,6 +326,9 @@ def main():
             if args.model == "bicubic":
                 lr1 = item["lr1"].unsqueeze(0).to(device)
                 sr = F.interpolate(lr1, scale_factor=args.scale, mode="bicubic", align_corners=False)
+            elif args.model in ("srcnn", "edsr"):
+                lr1 = item["lr1"].unsqueeze(0).to(device)
+                sr = model(lr1)
             elif args.model == "adat":
                 lr1 = item["lr1"].unsqueeze(0).to(device)
                 lr2 = item["lr2"].unsqueeze(0).to(device)
@@ -365,7 +386,8 @@ def main():
         return {"mean": round(mean, 4), "std": round(math.sqrt(var), 4), "n": len(vals)}
 
     os.makedirs(args.out_dir, exist_ok=True)
-    tag = f"{args.model}_{args.band.lower()}_{args.subset}"
+    suffix = f"_{args.tag}" if args.tag else ""
+    tag = f"{args.model}{suffix}_{args.band.lower()}_{args.subset}"
     csv_path = os.path.join(args.out_dir, f"eval_{tag}.csv")
     json_path = os.path.join(args.out_dir, f"eval_{tag}_summary.json")
 
