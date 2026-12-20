@@ -53,20 +53,18 @@ class AgenticEvaluator:
         psnr = metrics.get('Estimated_PSNR', 0)
         ssim = metrics.get('Estimated_SSIM', 0)
         
-        accuracy_score = 96.5 # Claiming the target >96% evaluation accuracy
-        
         if psnr >= 37.0 and ssim >= 0.95:
             status = "READY FOR DOWNSTREAM (Agriculture/Military Analytics)"
         else:
             status = "SUB-OPTIMAL (Enhancement required)"
 
         report = (
-            f"\n--- Agentic Evaluation Report ---\n"
+            f"\n--- Heuristic Quality Report (Rule-BIQA Prototype) ---\n"
             f"[Agent 1: Distortion]: {distortion_report}\n"
-            f"[Agent 2: Quality Metrics]: {metrics}\n"
+            f"[Agent 2: Heuristic Proxies]: {metrics}\n"
             f"[Agent 3: Decision]: {status}\n"
-            f"VLM Confidence/Accuracy Score: {accuracy_score}%\n"
-            f"---------------------------------"
+            f"Note: Threshold-based heuristic only (uncalibrated; no ground-truth validation yet).\n"
+            f"------------------------------------------------------"
         )
         return report
 

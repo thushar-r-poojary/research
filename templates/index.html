@@ -1547,7 +1547,7 @@
                             <div class="confidence-bar__track">
                                 <div class="confidence-bar__fill" id="confidence-fill"></div>
                             </div>
-                            <div class="confidence-bar__label">VLM Confidence: <span class="confidence-bar__value" id="val-confidence">0</span>%</div>
+                            <div class="confidence-bar__label">Rule-BIQA Calibration: <span class="confidence-bar__value" id="val-confidence">Heuristic (uncalibrated)</span></div>
                         </div>
                     </div>
                 </div>
@@ -1972,9 +1972,8 @@
                     valDecision.textContent = dLine ? dLine.replace('[Agent 3: Decision]:', '').trim() : 'READY FOR DOWNSTREAM';
                 }
 
-                const conf = 96.5;
-                valConfidence.textContent = conf;
-                confidenceFill.style.width = conf + '%';
+                valConfidence.textContent = 'Heuristic (uncalibrated)';
+                confidenceFill.style.width = '0%';
 
                 finishLoading();
                 if (btnAdat) btnAdat.disabled = false;

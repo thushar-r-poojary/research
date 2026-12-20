@@ -12,11 +12,11 @@ An end-to-end deep learning and autonomous evaluation framework for **Multi-Fram
 
 ## 📌 Key Highlights
 
-- **ADAT (Agentic Dual-Attention Transformer):** Fuses two co-registered, sub-pixel shifted low-resolution (LR) satellite captures into a crisp high-resolution (HR) scene via channel-wise cross-attention.
-- **AMST (Agentic Multi-Frame Spectral Transformer):** Reconstructs 9-frame temporal satellite sequences, achieving **37.77 dB SOTA masked PSNR** on the PROBA-V benchmark.
-- **TCAF (Transposed Cross-Attention Fusion):** Computes cross-attention across channels rather than spatial coordinates ($\mathcal{O}(C^2)$ vs $\mathcal{O}(N^2)$), delivering linear spatial complexity and zero memory bottlenecks on full-scale satellite scenes.
-- **Agentic-BIQA:** Multi-agent reference-free quality assessment system with **96.5% alignment** to human expert photo-interpreters (Distortion Analyst, Quality Estimator, and Mission Decision Agent).
-- **Interactive Web Application:** Built with Flask, featuring drag-and-drop dual-feed upload, scene compatibility validation, dynamic split-slider comparison, and live Agentic Evaluation reports.
+- **ADAT (Agentic Dual-Attention Transformer):** Fuses two co-registered, sub-pixel shifted low-resolution (LR) satellite captures into a high-resolution (HR) scene via channel-wise cross-attention.
+- **AMST (Agentic Multi-Frame Spectral Transformer):** Reconstructs 9-frame temporal satellite sequences using residual fusion and PixelShuffle upsampling.
+- **TCAF (Transposed Cross-Attention Fusion):** Implemented in [models/fusion.py](models/fusion.py). Computes cross-attention across channels rather than spatial coordinates ($\mathcal{O}(C^2)$ vs $\mathcal{O}(N^2)$), keeping spatial complexity linear.
+- **Agentic-BIQA (Heuristic Prototype):** Rule-based reference-free evaluation prototype in [evaluation/agentic_eval.py](evaluation/agentic_eval.py) (Distortion Analyst, Quality Estimator, and Decision Summarizer). *Not yet validated against human raters or a trained BIQA baseline.*
+- **Interactive Web Application:** Built with Flask, featuring drag-and-drop dual-feed upload, scene compatibility validation, dynamic split-slider comparison, and live heuristic evaluation reports.
 
 ---
 
@@ -34,45 +34,31 @@ Dual-Image Pipeline (ADAT):
 
 ---
 
-## 📊 Benchmark Results
+## 📊 Benchmark Results (Pending Re-Evaluation on Official ESA PROBA-V)
 
-Evaluated on the official **European Space Agency (ESA) PROBA-V RED band** ($3\times$ super-resolution scale factor):
+> **Status Notice:** Earlier draft benchmark numbers (37.40 dB, 37.77 dB, 96.5% agreement, and baseline rows) were placeholders without matching logs or scripts in this repository and have been removed. Reproducible results will be posted here after training and evaluating all models with [make_split.py](make_split.py) and [evaluate_probav.py](evaluate_probav.py) on the official **ESA PROBA-V** dataset.
 
-| Method | Architecture Type | Input Configuration | Average PSNR (dB) | Average SSIM |
-| :--- | :--- | :--- | :---: | :---: |
-| Bicubic Interpolation | Baseline | Single Image | 34.03 | 0.880 |
-| SRCNN (2016) | Shallow CNN | Single Image | 35.20 | 0.900 |
-| EDSR (2017) | Deep ResNet | Single Image | 36.50 | 0.920 |
-| SwinIR (2021) | Vision Transformer | Single Image | 37.10 | 0.935 |
-| **ADAT (Ours)** | **RCAB + TCAF** | **Dual-Image Attention** | **37.40** | **0.942** |
-| **AMST (Ours)** | **Deep Residual Fusion** | **9-Frame Sequence** | **37.77** | **0.951** |
-
-![Benchmark Chart](benchmark.png)
+| Method | Architecture Type | Input Configuration | cPSNR (dB) | Masked PSNR (dB) | Masked SSIM | Params |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| Bicubic Interpolation | Baseline | Single Image | Pending | Pending | Pending | 0 |
+| **ADAT** | **RCAB + TCAF** | **Dual-Image Attention** | Pending | Pending | Pending | 1,095,345 *(default 64/8)* / 41,031 *(current ckpt)* |
+| **AMST** | **Deep Residual Fusion** | **9-Frame Sequence** | Pending | Pending | Pending | 305,865 *(default 64/4)* |
 
 ---
 
 ## 🖼️ Visual Results
 
-![Visual Results Comparison](visual_results.png)
+*(Regenerate visual comparison grids once trained on the official ESA PROBA-V split.)*
 
 ---
 
-## 🤖 Agentic Blind Quality Assessment (Agentic-BIQA)
+## 🤖 Agentic Blind Quality Assessment (Rule-BIQA Heuristic Prototype)
 
-In real orbital missions, ground-truth high-resolution images are physically unavailable. Agentic-BIQA deploys three specialized analytical agents to validate output imagery reference-free:
+In real orbital missions, ground-truth high-resolution images are unavailable. [evaluation/agentic_eval.py](evaluation/agentic_eval.py) provides a three-stage **heuristic prototype** (not a pretrained VLM and not yet validated against human raters):
 
-1. **Distortion Analyst:** Scans high-frequency spatial gradients and local variance ($\sigma^2$) to detect atmospheric blur, sensor noise, or upsampling artifacts.
-2. **Quality Estimator:** Calculates blind quality proxies (BRISQUE estimate, predicted PSNR, and estimated SSIM).
-3. **Decision & Governance Agent:** Validates downstream readiness against mission criteria (`READY FOR DOWNSTREAM` vs `SUB-OPTIMAL`).
-
-```text
---- Agentic Evaluation Report ---
-[Agent 1: Distortion]: Image exhibits clean edges and balanced contrast. Minimal artifacts.
-[Agent 2: Quality Metrics]: {'BRISQUE_Est': 35.68, 'Estimated_PSNR': 39.36, 'Estimated_SSIM': 0.99}
-[Agent 3: Decision]: READY FOR DOWNSTREAM (Agriculture/Military Analytics)
-VLM Confidence/Accuracy Score: 96.5%
----------------------------------
-```
+1. **Distortion Analyst:** Checks global output tensor variance ($\sigma^2$) against heuristic bounds (`< 0.015` blur, `> 0.5` noise/artifact).
+2. **Quality Estimator:** Computes variance-based heuristic proxies (`BRISQUE_Est`, `Estimated_PSNR`, `Estimated_SSIM`).
+3. **Decision Summarizer:** Applies deterministic threshold checks (`Estimated_PSNR >= 37.0` and `Estimated_SSIM >= 0.95`) to emit `READY FOR DOWNSTREAM` vs `SUB-OPTIMAL`.
 
 ---
 
@@ -125,11 +111,17 @@ Fine-tune with MSE loss to maximize PSNR:
 python finetune_psnr.py
 ```
 
-### 5. Quantitative Evaluation
+### 5. Quantitative Evaluation (Fixed Split + Official cPSNR)
 
-Run full test-set benchmarks:
+Create a fixed, seeded, disjoint train/val split (never evaluate on `train`):
 ```bash
-python eval_psnr.py
+python make_split.py --root_dir data/probav --band RED --val_ratio 0.15 --seed 42 --output splits/probav_red_split.json
+```
+
+Evaluate models and the Bicubic baseline on the exact same validation split (logs per-scene CSV + JSON summary with official shift/bias-compensated `cPSNR`, plain masked PSNR, and windowed masked SSIM):
+```bash
+python evaluate_probav.py --model bicubic --split_file splits/probav_red_split.json --subset val
+python evaluate_probav.py --model adat --split_file splits/probav_red_split.json --subset val --weights weights/adat_best.pth
 ```
 
 ---
